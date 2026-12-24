@@ -826,12 +826,15 @@ async function syncNotifications() {
         console.log("Таймеры синхронизированы");
 
     } catch (error) {
-        syncPending = true;
+    syncPending = true;
 
-        console.error(
-            "Ошибка синхронизации:",
-            error
-        );
+    pushButton.textContent =
+        "Ошибка: " + error.message;
+
+    console.error(
+        "Ошибка синхронизации:",
+        error
+    );
 
     } finally {
         syncRunning = false;
