@@ -1,0 +1,567 @@
+
+const storageKey = "hookah_manager_v1";
+
+let tables = {};
+let buttons = {};
+let selected = 1;
+let soundEnabled = false;
+let audioContext = null;
+let storageErrorShown = false;
+
+for (let i = 1; i <= 29; i++) {
+    tables[i] = null;
+}
+
+const coalInput = document.getElementById("coal-input");
+const hookahInput = document.getElementById("hookah-input");
+
+const startButton = document.getElementById("start-button");
+const coalButton = document.getElementById("coal-button");
+const clearButton = document.getElementById("clear-button");
+
+const coalTimer = document.getElementById("coal-timer");
+const hookahTimer = document.getElementById("hookah-timer");
+
+const tableName = document.getElementById("table-name");
+const statusText = document.getElementById("status");
+const elapsed = document.getElementById("elapsed");
+
+const soundButton = document.getElementById("sound-button");
+const resetButton = document.getElementById("reset-button");
+
+
+// Сохранение и восстановление данных
+
+function saveData() {
+    try {
+        localStorage.setItem(storageKey, JSON.stringify({
+            tables: tables,
+            selected: selected,
+            soundEnabled: soundEnabled
+        }));
+
+    } catch (error) {
+        console.error("Ошибка сохранения:", error);
+
+        if (!storageErrorShown) {
+            storageErrorShown = true;
+            alert("Не удалось сохранить данные. Не закрывайте программу.");
+        }
+    }
+}
+
+
+function loadData() {
+    try {
+        const saved = localStorage.getItem(storageKey);
+
+        if (!saved) {
+            return;
+        }
+
+        const data = JSON.parse(saved);
+
+        for (let i = 1; i <= 29; i++) {
+            const table = data.tables?.[i];
+
+            if (
+                table &&
+                Number.isFinite(table.start) &&
+                Number.isFinite(table.coal) &&
+                Number.isFinite(table.hookah) &&
+                Number.isFinite(table.interval) &&
+                table.interval > 0
+            ) {
+                tables[i] = table;
+            }
+        }
+
+        if (
+            Number.isInteger(data.selected) &&
+            data.selected >= 1 &&
+            data.selected <= 29
+        ) {
+            selected = data.selected;
+        }
+
+        soundEnabled = data.soundEnabled === true;
+
+    } catch (error) {
+        console.error("Ошибка загрузки:", error);
+    }
+}
+
+
+// Форматирование времени
+
+function formatTime(milliseconds) {
+    const total = Math.max(0, Math.ceil(milliseconds / 1000));
+
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    const seconds = total % 60;
+
+    const mm = String(minutes).padStart(2, "0");
+    const ss = String(seconds).padStart(2, "0");
+
+    if (hours > 0) {
+        return `${hours}:${mm}:${ss}`;
+    }
+
+    return `${mm}:${ss}`;
+}
+
+
+// Создание столиков
+
+function createTables() {
+    const mainHall = document.getElementById("main-hall");
+    const privateRoom = document.getElementById("private-room");
+
+    for (let number = 1; number <= 29; number++) {
+        const button = document.createElement("button");
+
+        button.className = "table free";
+        button.type = "button";
+
+        button.addEventListener("click", () => {
+            selectTable(number);
+        });
+
+        if (number <= 25) {
+            mainHall.appendChild(button);
+        } else {
+            privateRoom.appendChild(button);
+        }
+
+        buttons[number] = button;
+    }
+}
+
+
+function selectTable(number) {
+    selected = number;
+
+    const table = tables[number];
+
+    if (table) {
+        coalInput.value = table.interval / 60000;
+
+        hookahInput.value =
+            (table.hookah - table.start) / 60000;
+    } else {
+        coalInput.value = 20;
+        hookahInput.value = 90;
+    }
+
+    saveData();
+    updateInterface();
+}
+
+
+// Запуск таймеров
+
+function startTimer() {
+    if (tables[selected] !== null) {
+        return;
+    }
+
+    const coal = Number(coalInput.value);
+    const hookah = Number(hookahInput.value);
+
+    if (
+        !Number.isInteger(coal) ||
+        !Number.isInteger(hookah) ||
+        coal <= 0 ||
+        hookah <= 0 ||
+        coal > 10080 ||
+        hookah > 10080
+    ) {
+        alert("Введите целое количество минут от 1 до 10080.");
+        return;
+    }
+
+    if (coal >= hookah) {
+        alert("Время замены углей должно быть меньше времени кальяна.");
+        return;
+    }
+
+    const now = Date.now();
+
+    tables[selected] = {
+        start: now,
+        coal: now + coal * 60000,
+        hookah: now + hookah * 60000,
+        interval: coal * 60000,
+        coalNotified: false,
+        hookahNotified: false
+    };
+
+    saveData();
+    updateInterface();
+}
+
+
+// Замена углей
+
+function replaceCoal() {
+    const table = tables[selected];
+
+    if (!table || Date.now() >= table.hookah) {
+        return;
+    }
+
+    table.coal = Date.now() + table.interval;
+    table.coalNotified = false;
+
+    saveData();
+    updateInterface();
+}
+
+
+// Освобождение столика
+
+function clearTable() {
+    if (!tables[selected]) {
+        return;
+    }
+
+    const answer = confirm(
+        `Освободить столик №${selected}?`
+    );
+
+    if (!answer) {
+        return;
+    }
+
+    tables[selected] = null;
+
+    saveData();
+    selectTable(selected);
+}
+
+
+// Завершение смены
+
+function resetShift() {
+    const answer = confirm(
+        "Завершить смену? Все активные таймеры будут сброшены."
+    );
+
+    if (!answer) {
+        return;
+    }
+
+    for (let i = 1; i <= 29; i++) {
+        tables[i] = null;
+    }
+
+    saveData();
+    selectTable(1);
+}
+
+
+// Звуковые уведомления
+
+function updateSoundButton() {
+    soundButton.textContent = soundEnabled
+        ? "Звук: включён"
+        : "Звук: выключен";
+}
+
+
+async function toggleSound() {
+    if (soundEnabled) {
+        soundEnabled = false;
+
+    } else {
+        try {
+            const AudioClass =
+                window.AudioContext || window.webkitAudioContext;
+
+            if (!AudioClass) {
+                throw new Error("Web Audio не поддерживается");
+            }
+
+            if (!audioContext) {
+                audioContext = new AudioClass();
+            }
+
+            await audioContext.resume();
+
+            soundEnabled = true;
+            playSound(false);
+
+        } catch (error) {
+            soundEnabled = false;
+            alert("Не удалось включить звук.");
+        }
+    }
+
+    updateSoundButton();
+    saveData();
+}
+
+
+function playSound(urgent) {
+    if (
+        !soundEnabled ||
+        !audioContext ||
+        audioContext.state !== "running" ||
+        document.hidden
+    ) {
+        return false;
+    }
+
+    const count = urgent ? 3 : 2;
+    const now = audioContext.currentTime;
+
+    for (let i = 0; i < count; i++) {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        const start = now + i * 0.3;
+
+        oscillator.type = "sine";
+        oscillator.frequency.value = urgent ? 950 : 650;
+
+        gain.gain.setValueAtTime(0.15, start);
+
+        gain.gain.exponentialRampToValueAtTime(
+            0.001,
+            start + 0.22
+        );
+
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+
+        oscillator.start(start);
+        oscillator.stop(start + 0.23);
+    }
+
+    return true;
+}
+
+
+function unlockAudio() {
+    if (!soundEnabled) {
+        return;
+    }
+
+    try {
+        const AudioClass =
+            window.AudioContext || window.webkitAudioContext;
+
+        if (!AudioClass) {
+            return;
+        }
+
+        if (!audioContext) {
+            audioContext = new AudioClass();
+        }
+
+        if (audioContext.state !== "running") {
+            audioContext.resume()
+                .then(updateInterface)
+                .catch(console.error);
+        }
+
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+
+// Обновление столиков
+
+function updateInterface() {
+    const now = Date.now();
+
+    let occupied = 0;
+    let dataChanged = false;
+
+    for (let number = 1; number <= 29; number++) {
+        const table = tables[number];
+        const button = buttons[number];
+
+        let color = "free";
+        let text = `<strong>№ ${number}</strong><span>Свободен</span>`;
+
+        if (table) {
+            occupied++;
+
+            const coal = table.coal - now;
+            const hookah = table.hookah - now;
+
+            if (hookah <= 0) {
+                color = "danger";
+
+                text = `
+                    <strong>№ ${number}</strong>
+                    <span>ЗАБРАТЬ</span>
+                `;
+
+                if (!table.hookahNotified && playSound(true)) {
+                    table.hookahNotified = true;
+                    dataChanged = true;
+                }
+
+            } else if (coal <= 0) {
+                color = "warning";
+
+                text = `
+                    <strong>№ ${number}</strong>
+                    <span>УГЛИ!</span>
+                    <span>К: ${formatTime(hookah)}</span>
+                `;
+
+                if (!table.coalNotified && playSound(false)) {
+                    table.coalNotified = true;
+                    dataChanged = true;
+                }
+
+            } else {
+                color = "active";
+
+                text = `
+                    <strong>№ ${number}</strong>
+                    <span>У: ${formatTime(coal)}</span>
+                    <span>К: ${formatTime(hookah)}</span>
+                `;
+            }
+        }
+
+        const className =
+            `table ${color}${number === selected ? " selected" : ""}`;
+
+        if (button.className !== className) {
+            button.className = className;
+        }
+
+        if (button.dataset.content !== text) {
+            button.innerHTML = text;
+            button.dataset.content = text;
+        }
+    }
+
+    document.getElementById("free-count").textContent =
+        `Свободно: ${29 - occupied}`;
+
+    document.getElementById("active-count").textContent =
+        `Занято: ${occupied}`;
+
+    updateSelectedTable(now);
+
+    if (dataChanged) {
+        saveData();
+    }
+}
+
+
+// Панель выбранного столика
+
+function updateSelectedTable(now) {
+    const table = tables[selected];
+
+    tableName.textContent = `СТОЛИК №${selected}`;
+
+    if (!table) {
+        coalTimer.textContent = "00:00";
+        hookahTimer.textContent = "00:00";
+
+        coalTimer.style.color = "#ffffff";
+        hookahTimer.style.color = "#ffffff";
+
+        elapsed.textContent = "Прошло: 00:00";
+
+        statusText.textContent = "Столик свободен";
+        statusText.style.color = "#a0a9b8";
+
+        startButton.disabled = false;
+        coalButton.disabled = true;
+        clearButton.disabled = true;
+
+        coalInput.disabled = false;
+        hookahInput.disabled = false;
+
+        return;
+    }
+
+    const coal = table.coal - now;
+    const hookah = table.hookah - now;
+
+    coalTimer.textContent = formatTime(coal);
+    hookahTimer.textContent = formatTime(hookah);
+
+    coalTimer.style.color =
+        coal <= 0 ? "#c17b16" : "#ffffff";
+
+    hookahTimer.style.color =
+        hookah <= 0 ? "#b83240" : "#ffffff";
+
+    elapsed.textContent =
+        `Прошло: ${formatTime(now - table.start)}`;
+
+    startButton.disabled = true;
+    coalButton.disabled = hookah <= 0;
+    clearButton.disabled = false;
+
+    coalInput.disabled = true;
+    hookahInput.disabled = true;
+
+    if (hookah <= 0) {
+        statusText.textContent = "ПОРА ЗАБРАТЬ КАЛЬЯН";
+        statusText.style.color = "#ff5869";
+
+    } else if (coal <= 0) {
+        statusText.textContent = "ПОРА ЗАМЕНИТЬ УГЛИ";
+        statusText.style.color = "#ffb347";
+
+    } else {
+        statusText.textContent = "Столик обслуживается";
+        statusText.style.color = "#48d597";
+    }
+}
+
+
+// Запуск программы
+
+loadData();
+createTables();
+selectTable(selected);
+updateSoundButton();
+
+startButton.addEventListener("click", startTimer);
+coalButton.addEventListener("click", replaceCoal);
+clearButton.addEventListener("click", clearTable);
+
+soundButton.addEventListener("click", toggleSound);
+resetButton.addEventListener("click", resetShift);
+
+document.addEventListener("pointerdown", unlockAudio);
+
+setInterval(updateInterface, 250);
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        updateInterface();
+    } else {
+        saveData();
+    }
+});
+
+window.addEventListener("focus", updateInterface);
+window.addEventListener("pageshow", updateInterface);
+window.addEventListener("pagehide", saveData);
+
+
+// Подключение автономного режима
+
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js")
+            .catch(error => {
+                console.error("Ошибка Service Worker:", error);
+            });
+    });
+}

@@ -1,0 +1,33 @@
+{
+    "id": "./",
+    "name": "Hookah Manager",
+    "short_name": "Hookah",
+    "description": "Управление столиками и таймерами кальянной",
+    "version": "1.0.0",
+    "lang": "ru",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#10141c",
+    "theme_color": "#10141c",
+    "categories": [
+        "business",
+        "productivity",
+        "utilities"
+    ],
+    "icons": [
+        {
+            "src": "./icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "./icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}
