@@ -565,3 +565,130 @@ if ("serviceWorker" in navigator) {
             });
     });
 }
+
+// Системные уведомления
+
+const PUSH_SERVER =
+    "https://hookah-notifications.maks-pukhov.workers.dev";
+
+const pushButton = document.getElementById("push-button");
+const pushStorageKey = "hookah_push_device_v1";
+
+function decodePublicKey(value) {
+    const padding = "=".repeat((4 - value.length % 4) % 4);
+
+    const base64 = (value + padding)
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+
+    return Uint8Array.from(
+        atob(base64),
+        character => character.charCodeAt(0)
+    );
+}
+
+function getPushDevice() {
+    try {
+        return JSON.parse(localStorage.getItem(pushStorageKey));
+    } catch {
+        return null;
+    }
+}
+
+async function updatePushButton() {
+    const device = getPushDevice();
+
+    pushButton.textContent =
+        device &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+            ? "Уведомления: подключены"
+            : "Уведомления: выключены";
+}
+
+async function enablePushNotifications() {
+    if (
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)
+    ) {
+        alert(
+            "На iPhone добавьте приложение на экран «Домой» " +
+            "и откройте его через созданную иконку."
+        );
+        return;
+    }
+
+    pushButton.disabled = true;
+
+    try {
+        const permission = await Notification.requestPermission();
+
+        if (permission !== "granted") {
+            alert("Разрешите уведомления в настройках устройства.");
+            return;
+        }
+
+        const registration = await navigator.serviceWorker.ready;
+
+        let subscription =
+            await registration.pushManager.getSubscription();
+
+        if (subscription && getPushDevice()) {
+            alert("Устройство уже подключено.");
+            return;
+        }
+
+        const keyResponse = await fetch(
+            `${PUSH_SERVER}/public-key`
+        );
+
+        if (!keyResponse.ok) {
+            throw new Error("Сервер недоступен");
+        }
+
+        const { publicKey } = await keyResponse.json();
+
+        if (subscription) {
+            await subscription.unsubscribe();
+        }
+
+        subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodePublicKey(publicKey)
+        });
+
+        const response = await fetch(`${PUSH_SERVER}/register`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(subscription.toJSON())
+        });
+
+        const device = await response.json();
+
+        if (!response.ok) {
+            throw new Error(device.error || "Ошибка подключения");
+        }
+
+        localStorage.setItem(
+            pushStorageKey,
+            JSON.stringify(device)
+        );
+
+        alert("Устройство успешно подключено!");
+
+    } catch (error) {
+        console.error("Ошибка уведомлений:", error);
+        alert("Не удалось подключить уведомления: " + error.message);
+
+    } finally {
+        pushButton.disabled = false;
+        updatePushButton();
+    }
+}
+
+pushButton.addEventListener("click", enablePushNotifications);
+
+updatePushButton();

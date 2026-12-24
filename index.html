@@ -1,11 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
     <meta name="theme-color" content="#10141c">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +15,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="apple-touch-icon" href="icon-180.png">
 </head>
 
 <body>
@@ -70,20 +69,12 @@
 
                 <label>
                     Замена углей (мин.)
-                    <input id="coal-input"
-                           type="number"
-                           min="1"
-                           step="1"
-                           value="20">
+                    <input id="coal-input" type="number" min="1" step="1" value="20">
                 </label>
 
                 <label>
                     Забрать кальян (мин.)
-                    <input id="hookah-input"
-                           type="number"
-                           min="1"
-                           step="1"
-                           value="90">
+                    <input id="hookah-input" type="number" min="1" step="1" value="90">
                 </label>
 
             </div>
@@ -124,6 +115,10 @@
                 Звук: выключен
             </button>
 
+            <button id="push-button">
+                Уведомления: выключены
+            </button>
+
             <button id="reset-button">
                 Завершить смену
             </button>
@@ -137,4 +132,5 @@
     <script src="app.js"></script>
 
 </body>
+
 </html>
