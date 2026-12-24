@@ -458,3 +458,54 @@ footer p {
     }
 
 }
+
+/* Переименование столиков */
+
+.table-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.table-title-row h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#rename-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    background: var(--gray);
+    border-radius: 10px;
+    font-size: 23px;
+    color: #48d597;
+    transition: background-color 0.2s, transform 0.15s;
+}
+
+#rename-button:hover {
+    background: #414d60;
+}
+
+.table strong {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .table-title-row {
+        gap: 8px;
+    }
+
+    .table strong {
+        font-size: 13px;
+    }
+}

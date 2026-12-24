@@ -1,6 +1,60 @@
 
 const storageKey = "hookah_manager_v1";
 
+const namesStorageKey = "hookah_table_names_v1";
+
+let tableNames = {};
+
+function loadTableNames() {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(namesStorageKey) || "{}"
+        );
+
+        for (let number = 1; number <= 29; number++) {
+            const name = saved?.[number];
+
+            if (
+                typeof name === "string" &&
+                name.trim() &&
+                name.length <= 30
+            ) {
+                tableNames[number] = name.trim();
+            }
+        }
+
+    } catch (error) {
+        console.error("Ошибка загрузки названий:", error);
+    }
+}
+
+function getTableName(number) {
+    return tableNames[number] || `Столик №${number}`;
+}
+
+function getShortTableName(number) {
+    return tableNames[number] || `№ ${number}`;
+}
+
+function saveTableNames() {
+    localStorage.setItem(
+        namesStorageKey,
+        JSON.stringify(tableNames)
+    );
+}
+
+function escapeHtml(value) {
+    return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+loadTableNames();
+
+
 let tables = {};
 let buttons = {};
 let selected = 1;
@@ -227,7 +281,7 @@ function clearTable() {
     }
 
     const answer = confirm(
-        `Освободить столик №${selected}?`
+        `Освободить «${getTableName(selected)}»?`
     );
 
     if (!answer) {
@@ -385,7 +439,7 @@ function updateInterface() {
         const button = buttons[number];
 
         let color = "free";
-        let text = `<strong>№ ${number}</strong><span>Свободен</span>`;
+        let text = `<strong>${escapeHtml(getShortTableName(number))}</strong><span>Свободен</span>`;
 
         if (table) {
             occupied++;
@@ -397,7 +451,7 @@ function updateInterface() {
                 color = "danger";
 
                 text = `
-                    <strong>№ ${number}</strong>
+                    <strong>${escapeHtml(getShortTableName(number))}</strong>
                     <span>ЗАБРАТЬ</span>
                 `;
 
@@ -410,7 +464,7 @@ function updateInterface() {
                 color = "warning";
 
                 text = `
-                    <strong>№ ${number}</strong>
+                    <strong>${escapeHtml(getShortTableName(number))}</strong>
                     <span>УГЛИ!</span>
                     <span>К: ${formatTime(hookah)}</span>
                 `;
@@ -424,7 +478,7 @@ function updateInterface() {
                 color = "active";
 
                 text = `
-                    <strong>№ ${number}</strong>
+                    <strong>${escapeHtml(getShortTableName(number))}</strong>
                     <span>У: ${formatTime(coal)}</span>
                     <span>К: ${formatTime(hookah)}</span>
                 `;
@@ -463,7 +517,7 @@ function updateInterface() {
 function updateSelectedTable(now) {
     const table = tables[selected];
 
-    tableName.textContent = `СТОЛИК №${selected}`;
+    tableName.textContent = getTableName(selected);
 
     if (!table) {
         coalTimer.textContent = "00:00";
@@ -743,7 +797,7 @@ function buildNotifications() {
             continue;
         }
 
-        const name = `Столик №${number}`;
+        const name = getTableName(number);
 
         if (table.coal < table.hookah) {
             notifications.push({
@@ -923,7 +977,7 @@ setInterval(syncNotifications, 5000);
 requestSync();
 
 
-const APP_VERSION = "1.2";
+const APP_VERSION = "1.3";
 
 let checkingUpdate = false;
 
@@ -1005,3 +1059,69 @@ document.addEventListener("visibilitychange", () => {
 setInterval(checkForUpdates, 60000);
 
 checkForUpdates();
+
+ // Переименование столиков
+
+function renameTable() {
+    const number = selected;
+
+    const answer = prompt(
+        "Введите новое название столика.\n" +
+        "Максимум 30 символов.\n" +
+        "Оставьте поле пустым для восстановления стандартного названия.",
+        getTableName(number)
+    );
+
+    if (answer === null) {
+        return;
+    }
+
+    const name = answer.trim();
+
+    if (name.length > 30) {
+        alert("Название не должно превышать 30 символов.");
+        return;
+    }
+
+    const previousNames = { ...tableNames };
+
+    if (name === "") {
+        delete tableNames[number];
+    } else {
+        tableNames[number] = name;
+    }
+
+    try {
+        saveTableNames();
+    } catch (error) {
+        tableNames = previousNames;
+        alert("Не удалось сохранить название.");
+        return;
+    }
+
+    updateInterface();
+    requestSync();
+}
+
+const renameButton = document.createElement("button");
+
+renameButton.id = "rename-button";
+renameButton.type = "button";
+renameButton.textContent = "✎";
+renameButton.title = "Переименовать столик";
+
+renameButton.setAttribute(
+    "aria-label",
+    "Переименовать столик"
+);
+
+renameButton.addEventListener("click", renameTable);
+
+const tableTitleRow = document.createElement("div");
+
+tableTitleRow.className = "table-title-row";
+
+tableName.before(tableTitleRow);
+
+tableTitleRow.appendChild(tableName);
+tableTitleRow.appendChild(renameButton);
