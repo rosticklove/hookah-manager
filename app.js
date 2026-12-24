@@ -692,3 +692,197 @@ async function enablePushNotifications() {
 pushButton.addEventListener("click", enablePushNotifications);
 
 updatePushButton();
+
+// Синхронизация таймеров с сервером
+
+const syncVersionKey = "hookah_sync_version_v1";
+
+let syncRunning = false;
+let syncPending = true;
+let lastSyncedSnapshot = null;
+
+function buildNotifications() {
+    const notifications = [];
+
+    for (let number = 1; number <= 29; number++) {
+        const table = tables[number];
+
+        if (!table) {
+            continue;
+        }
+
+        const name = `Столик №${number}`;
+
+        if (table.coal < table.hookah) {
+            notifications.push({
+                tableNumber: number,
+                tableName: name,
+                type: "coal",
+                sendAt: table.coal
+            });
+        }
+
+        notifications.push({
+            tableNumber: number,
+            tableName: name,
+            type: "hookah",
+            sendAt: table.hookah
+        });
+    }
+
+    return notifications;
+}
+
+
+function nextSyncVersion(minimum = 0) {
+    const previous =
+        Number(localStorage.getItem(syncVersionKey)) || 0;
+
+    const version = Math.max(
+        Date.now(),
+        previous + 1,
+        minimum + 1
+    );
+
+    localStorage.setItem(
+        syncVersionKey,
+        String(version)
+    );
+
+    return version;
+}
+
+
+async function syncNotifications() {
+    if (syncRunning || !syncPending) {
+        return;
+    }
+
+    const device = getPushDevice();
+
+    if (
+        !device?.deviceId ||
+        !device?.token ||
+        !navigator.onLine
+    ) {
+        return;
+    }
+
+    syncRunning = true;
+
+    try {
+        const notifications = buildNotifications();
+        const snapshot = JSON.stringify(notifications);
+
+        if (snapshot === lastSyncedSnapshot) {
+            syncPending = false;
+            return;
+        }
+
+        let version = nextSyncVersion();
+
+        async function send() {
+            return fetch(`${PUSH_SERVER}/sync`, {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${device.token}`
+                },
+
+                body: JSON.stringify({
+                    deviceId: device.deviceId,
+                    version,
+                    notifications
+                }),
+
+                signal: AbortSignal.timeout(10000)
+            });
+        }
+
+        let response = await send();
+
+        if (response.status === 409) {
+            const conflict = await response.json();
+
+            version = nextSyncVersion(
+                Number(conflict.version) || 0
+            );
+
+            response = await send();
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                `Ошибка синхронизации: ${response.status}`
+            );
+        }
+
+        lastSyncedSnapshot = snapshot;
+
+        syncPending =
+            JSON.stringify(buildNotifications()) !== snapshot;
+
+        console.log("Таймеры синхронизированы");
+
+    } catch (error) {
+        syncPending = true;
+
+        console.error(
+            "Ошибка синхронизации:",
+            error
+        );
+
+    } finally {
+        syncRunning = false;
+    }
+}
+
+
+function requestSync() {
+    syncPending = true;
+    syncNotifications();
+}
+
+
+// Синхронизация после действий сотрудника
+
+startButton.addEventListener("click", requestSync);
+
+coalButton.addEventListener("click", requestSync);
+
+clearButton.addEventListener("click", requestSync);
+
+resetButton.addEventListener("click", requestSync);
+
+
+// Повторная синхронизация после подключения уведомлений
+
+pushButton.addEventListener("click", () => {
+    syncPending = true;
+});
+
+
+// Восстановление соединения
+
+window.addEventListener("online", requestSync);
+
+window.addEventListener("focus", requestSync);
+
+window.addEventListener("pageshow", requestSync);
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        requestSync();
+    }
+});
+
+
+// Повторная попытка при временной ошибке
+
+setInterval(syncNotifications, 5000);
+
+
+// Первоначальная синхронизация
+
+requestSync();
