@@ -1,4 +1,5 @@
-const CACHE_NAME = "hookah-manager-v6";
+
+const CACHE_NAME = "hookah-manager-v7";
 
 const FILES = [
     "./",
@@ -12,84 +13,143 @@ const FILES = [
     "./icon-512.png"
 ];
 
-// Сохранение файлов приложения
+
+// Установка новой версии
 
 self.addEventListener("install", event => {
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(FILES))
-            .then(() => self.skipWaiting())
-    );
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME);
+
+        for (const file of FILES) {
+            try {
+                const request = new Request(file, {
+                    cache: "no-store"
+                });
+
+                const response = await fetch(request);
+
+                if (response.ok) {
+                    await cache.put(file, response);
+                }
+
+            } catch (error) {
+                console.error(
+                    "Ошибка кеширования:",
+                    file,
+                    error
+                );
+            }
+        }
+
+        await self.skipWaiting();
+    })());
 });
 
 
-// Удаление старых версий кеша
+// Активация новой версии
 
 self.addEventListener("activate", event => {
-    event.waitUntil(
-        caches.keys()
-            .then(keys => {
-                return Promise.all(
-                    keys
-                        .filter(key =>
-                            key.startsWith("hookah-manager-") &&
-                            key !== CACHE_NAME
-                        )
-                        .map(key => caches.delete(key))
-                );
-            })
-            .then(() => self.clients.claim())
-    );
+    event.waitUntil((async () => {
+        await self.clients.claim();
+    })());
 });
 
 
-// Автономная загрузка приложения
+// Поиск файла в доступных версиях кеша
+
+async function findCached(request) {
+    const current = await caches.open(CACHE_NAME);
+    const cached = await current.match(request);
+
+    if (cached) {
+        return cached;
+    }
+
+    const keys = await caches.keys();
+
+    for (const key of keys.reverse()) {
+        if (
+            key.startsWith("hookah-manager-") &&
+            key !== CACHE_NAME
+        ) {
+            const cache = await caches.open(key);
+            const response = await cache.match(request);
+
+            if (response) {
+                return response;
+            }
+        }
+    }
+
+    return null;
+}
+
+
+// Загрузка свежих файлов с поддержкой офлайн-режима
 
 self.addEventListener("fetch", event => {
     const request = event.request;
+    const url = new URL(request.url);
 
     if (
         request.method !== "GET" ||
-        new URL(request.url).origin !== self.location.origin
+        url.origin !== self.location.origin ||
+        !url.href.startsWith(self.registration.scope)
     ) {
         return;
     }
 
-    event.respondWith(
-        caches.open(CACHE_NAME).then(async cache => {
-            const cached = await cache.match(request);
+    event.respondWith((async () => {
+        const cache = await caches.open(CACHE_NAME);
+
+        try {
+            const response = await fetch(request, {
+                cache: "no-store",
+                signal: AbortSignal.timeout(5000)
+            });
+
+            if (response.ok) {
+                await cache.put(
+                    request,
+                    response.clone()
+                );
+
+                return response;
+            }
+
+            const cached = await findCached(request);
+
+            return cached || response;
+
+        } catch (error) {
+            const cached = await findCached(request);
 
             if (cached) {
                 return cached;
             }
 
-            try {
-                const response = await fetch(request);
+            if (request.mode === "navigate") {
+                const page = await findCached(
+                    "./index.html"
+                );
 
-                if (response.ok) {
-                    await cache.put(request, response.clone());
+                if (page) {
+                    return page;
                 }
+            }
 
-                return response;
-
-            } catch (error) {
-                if (request.mode === "navigate") {
-                    const page = await cache.match("./index.html");
-
-                    if (page) {
-                        return page;
-                    }
-                }
-
-                return new Response("Нет подключения к интернету", {
+            return new Response(
+                "Нет подключения к интернету",
+                {
                     status: 503,
                     headers: {
-                        "Content-Type": "text/plain; charset=UTF-8"
+                        "Content-Type":
+                            "text/plain; charset=UTF-8"
                     }
-                });
-            }
-        })
-    );
+                }
+            );
+        }
+    })());
 });
 
 
@@ -116,12 +176,15 @@ self.addEventListener("push", event => {
     };
 
     event.waitUntil(
-        self.registration.showNotification(title, options)
+        self.registration.showNotification(
+            title,
+            options
+        )
     );
 });
 
 
-// Открытие программы при нажатии на уведомление
+// Открытие приложения через уведомление
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
@@ -131,21 +194,23 @@ self.addEventListener("notificationclick", event => {
         self.registration.scope
     ).href;
 
-    event.waitUntil(
-        self.clients.matchAll({
+    event.waitUntil((async () => {
+        const clients = await self.clients.matchAll({
             type: "window",
             includeUncontrolled: true
-        }).then(clients => {
-            for (const client of clients) {
-                if (
-                    client.url.startsWith(self.registration.scope) &&
-                    "focus" in client
-                ) {
-                    return client.focus();
-                }
-            }
+        });
 
-            return self.clients.openWindow(url);
-        })
-    );
+        for (const client of clients) {
+            if (
+                client.url.startsWith(
+                    self.registration.scope
+                ) &&
+                "focus" in client
+            ) {
+                return client.focus();
+            }
+        }
+
+        return self.clients.openWindow(url);
+    })());
 });
