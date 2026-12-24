@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "hookah-manager-v7";
+const CACHE_NAME = "hookah-manager-v8";
 
 const FILES = [
     "./",
@@ -91,6 +91,16 @@ self.addEventListener("fetch", event => {
     const request = event.request;
     const url = new URL(request.url);
 
+    // Проверка версии напрямую через интернет
+
+    if (url.pathname.endsWith("/version.json")) {
+        event.respondWith(
+            fetch(request, { cache: "no-store" })
+        );
+
+        return;
+    }
+
     if (
         request.method !== "GET" ||
         url.origin !== self.location.origin ||
@@ -103,10 +113,24 @@ self.addEventListener("fetch", event => {
         const cache = await caches.open(CACHE_NAME);
 
         try {
-            const response = await fetch(request, {
-                cache: "no-store",
-                signal: AbortSignal.timeout(5000)
-            });
+
+const controller = new AbortController();
+
+const timeout = setTimeout(() => {
+    controller.abort();
+}, 5000);
+
+let response;
+
+try {
+    response = await fetch(request, {
+        cache: "no-store",
+        signal: controller.signal
+    });
+} finally {
+    clearTimeout(timeout);
+}
+
 
             if (response.ok) {
                 await cache.put(

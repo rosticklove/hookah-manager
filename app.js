@@ -555,16 +555,48 @@ window.addEventListener("pageshow", updateInterface);
 window.addEventListener("pagehide", saveData);
 
 
-// Подключение автономного режима
+
+// Подключение автономного режима и обновлений
 
 if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js")
-            .catch(error => {
-                console.error("Ошибка Service Worker:", error);
-            });
+
+    let reloading = false;
+
+    navigator.serviceWorker.addEventListener(
+        "controllerchange", () => {
+
+            if (reloading) return;
+
+            reloading = true;
+
+            saveData();
+
+            window.location.reload();
+        }
+    );
+
+    window.addEventListener("load", async () => {
+
+        try {
+            const registration =
+                await navigator.serviceWorker.register(
+                    "./sw.js",
+                    {
+                        updateViaCache: "none"
+                    }
+                );
+
+            await registration.update();
+
+        } catch (error) {
+            console.error(
+                "Ошибка Service Worker:",
+                error
+            );
+        }
     });
 }
+
 
 // Системные уведомления
 
@@ -796,7 +828,7 @@ async function syncNotifications() {
                     notifications
                 }),
 
-                signal: AbortSignal.timeout(10000)
+                
             });
         }
 
@@ -889,5 +921,87 @@ setInterval(syncNotifications, 5000);
 // Первоначальная синхронизация
 
 requestSync();
+
+
+const APP_VERSION = "1.2";
+
+let checkingUpdate = false;
+
 document.querySelector("footer p").textContent =
-    "Hookah Manager v1.1";
+    `Hookah Manager v${APP_VERSION}`;
+
+async function checkForUpdates(manual = false) {
+    if (checkingUpdate) return;
+
+    checkingUpdate = true;
+
+    try {
+        const response = await fetch(
+            "./version.json",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Сервер недоступен");
+        }
+
+        const data = await response.json();
+
+        if (data.version === APP_VERSION) {
+            if (manual) {
+                alert("Установлена последняя версия.");
+            }
+
+            return;
+        }
+
+        saveData();
+
+        if ("serviceWorker" in navigator) {
+            const registration =
+                await navigator.serviceWorker.getRegistration();
+
+            if (registration) {
+                await registration.update();
+            }
+        }
+
+        if (manual) {
+    alert("Обновление обнаружено. Проверяем новую версию.");
+}
+
+    } catch (error) {
+        console.error("Ошибка обновления:", error);
+
+        if (manual) {
+            alert("Не удалось проверить обновления.");
+        }
+
+    } finally {
+        checkingUpdate = false;
+    }
+}
+
+const updateButton = document.createElement("button");
+
+updateButton.textContent = "Проверить обновления";
+
+updateButton.addEventListener("click", () => {
+    checkForUpdates(true);
+});
+
+document.querySelector("footer").appendChild(updateButton);
+
+window.addEventListener("online", () => {
+    checkForUpdates();
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        checkForUpdates();
+    }
+});
+
+setInterval(checkForUpdates, 60000);
+
+checkForUpdates();
