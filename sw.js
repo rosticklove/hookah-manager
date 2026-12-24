@@ -1,4 +1,4 @@
-const CACHE_NAME = "hookah-manager-v5";
+const CACHE_NAME = "hookah-manager-v6";
 
 const FILES = [
     "./",

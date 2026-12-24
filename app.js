@@ -889,3 +889,5 @@ setInterval(syncNotifications, 5000);
 // Первоначальная синхронизация
 
 requestSync();
+document.querySelector("footer p").textContent =
+    "Hookah Manager v1.1";
